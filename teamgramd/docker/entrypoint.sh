@@ -47,12 +47,16 @@ initMysql() {
 }
 
 initMinio() {
-  command -v mc >/dev/null 2>&1 || { curl -sSfL https://dl.min.io/client/mc/release/linux-amd64/mc -o /usr/local/bin/mc && chmod +x /usr/local/bin/mc; }
   local proto=http; [ "$MINIO_SSL" = "true" ] && proto=https
-  for i in $(seq 1 20); do
-    mc alias set tg "$proto://$MINIO_URI" "$MINIO_KEY" "$MINIO_SECRET" >/dev/null 2>&1 && break; sleep 3
+  for b in documents encryptedfiles photos videos; do
+    for i in $(seq 1 20); do
+      code=$(curl -s -o /dev/null -w '%{http_code}' -X PUT --aws-sigv4 "aws:amz:us-east-1:s3" --user "$MINIO_KEY:$MINIO_SECRET" "$proto://$MINIO_URI/$b")
+      # 200 = created, 409 = already exists
+      [ "$code" = "200" ] || [ "$code" = "409" ] && break
+      sleep 3
+    done
+    echo "bucket $b -> $code"
   done
-  for b in documents encryptedfiles photos videos; do mc mb --ignore-existing "tg/$b"; done
 }
 
 createConfigs
